@@ -4,6 +4,8 @@ API de pedidos com os controles do [OWASP REST Security Cheat Sheet](https://che
 
 Stack: Node.js 22+, TypeScript, Fastify, SQLite (`node:sqlite`), `jose`, `scrypt`.
 
+**Arquitetura, decisões e trade-offs** (diagramas Mermaid, escala, o que um sénior pergunta sob carga): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Correr em local
 
 ```powershell
@@ -65,6 +67,7 @@ O sucesso é o único caso que redireciona. Erro volta JSON, então um `redirect
 
 ## Operação
 
+- Arquitetura e trade-offs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Deploy e rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 - Logs, alertas e IDS: [docs/MONITORING.md](docs/MONITORING.md)
 - Revisão de PR: [CONTRIBUTING.md](CONTRIBUTING.md)
