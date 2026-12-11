@@ -4,7 +4,7 @@ API de pedidos com os controles do [OWASP REST Security Cheat Sheet](https://che
 
 Stack: Node.js 22+, TypeScript, Fastify, SQLite (`node:sqlite`), `jose`, `scrypt`.
 
-**Arquitetura, decisões e trade-offs** (diagramas Mermaid, escala, o que um sénior pergunta sob carga): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Arquitetura, decisões e trade-offs** (diagramas Mermaid, escala, etc): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Correr em local
 
