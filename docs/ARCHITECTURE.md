@@ -143,7 +143,7 @@ sequenceDiagram
 
 **Decisão:** Fastify para hooks e parsers explícitos; Zod na borda do handler.
 
-**Porquê:** queremos **recusar XML/YAML antes de parsear** (anti-XXE), limitar body a 16 KiB, e falhar com 415/406/405 de forma uniforme. Frameworks “mágicos” com muitos parsers ligados por omissão trabalham contra esse objectivo.
+**Porquê:** queremos **recusar XML/YAML antes de parsear** (anti-XXE), limitar body a 16 KiB, e falhar com 415/406/405 de forma uniforme. Frameworks “mágicos” com muitos parsers ligados por omissão trabalham contra esse objetivo.
 
 **Trade-off:** mais código de infraestrutura do que um CRUD gerado. Vale a pena porque a infraestrutura *é* o produto deste repositório.
 
@@ -162,7 +162,7 @@ sequenceDiagram
 | Várias réplicas da API | **Não funciona** sem partilhar o volume ou mudar de motor: cada pod teria DB diferente; rate limit e refresh deixam de ser globais |
 | Pico de registos/login | `scrypt` (N alto em produção) satura CPU antes do disco |
 
-**Caminho sénior de evolução:** Postgres (ou outro motor com pool) + rate limit em Redis + sticky ou store partilhado para refresh. O schema e os serviços (`session`, `oauth`) já isolam a persistência atrás de `AppDatabase`, o que reduz o custo da troca.
+Postgres (ou outro motor com pool) + rate limit em Redis + sticky ou store partilhado para refresh. O schema e os serviços (`session`, `oauth`) já isolam a persistência atrás de `AppDatabase`, o que reduz o custo da troca.
 
 ### 4. Access JWT (HS256) + refresh opaco com rotação
 
@@ -174,7 +174,7 @@ sequenceDiagram
 - Sem PII no JWT → menos dano se o token for logado por engano num proxy.
 - Refresh opaco permite invalidar e detectar reuso (token roubado apresentado em paralelo).
 
-**Trade-off:** cada refresh é write na DB; clientes mal escritos que refrescam em loop geram carga. Mitigação: rate limit específico em `/v1/auth/refresh` e `/v1/oauth/token`.
+**Trade-off:** cada refresh é write na DB; clientes mal escritos que dão refresh em loop geram carga. Mitigação: rate limit específico em `/v1/auth/refresh` e `/v1/oauth/token`.
 
 **Alternativa rejeitada:** só JWT longo sem refresh — simples, mas quase sem revogação útil até expirar.
 
@@ -182,7 +182,7 @@ sequenceDiagram
 
 **Decisão:** 5 falhas → conta 15 min; teto separado por IP; verificação com hash dummy quando o e-mail não existe (anti user-enumeration por timing grosseiro).
 
-**Porquê:** brute force de senha é barato sem teto; lock só por conta deixa o atacante rodar milhares de e-mails.
+**Porquê:** brute force de senha é barato; lock sozinho deixa o atacante rodar milhares de e-mails.
 
 **Trade-off:** IP partilhado (NAT corporativo, CGNAT móvel) pode prender inocentes. Em produto real: CAPTCHA progressivo, allowlist, ou lock por fingerprint de dispositivo além do IP. Aqui o IP é honesto e auditável.
 
@@ -208,9 +208,9 @@ sequenceDiagram
 
 **Porquê:** suficiente para lab e para uma única instância atrás do Caddy; zero dependência.
 
-**Trade-off sob muitas réplicas:** cada pod tem o seu contador → o limite efectivo multiplica-se por N. Sob um único processo com pico enorme, o `Map` cresce com IPs distintos (risco de memória se não houver eviction periódica — hoje as chaves vivem até o processo reiniciar ou a janela ser substituída no próximo `consume`).
+**Trade-off sob muitas réplicas:** cada pod tem o seu contador → o limite efetivo multiplica-se por N. Sob um único processo com pico enorme, o `Map` cresce com IPs distintos (risco de memória se não houver eviction periódica — hoje as chaves vivem até o processo reiniciar ou a janela ser substituída no próximo `consume`).
 
-**Evolução:** Redis / Envoy / API gateway na borda. A borda continua a ser o sítio certo para absorver DDoS volumétrico; este limiter é **proteção de aplicação**, não anti-DDoS de rede.
+**Evolução:** Redis / Envoy / API gateway na borda. A borda continua a ser o lugar certo para absorver DDoS volumétrico; este limiter é **proteção de aplicação**, não anti-DDoS de rede.
 
 ### 9. Upload via CDN + fila pós-202
 
@@ -222,11 +222,11 @@ sequenceDiagram
 
 ### 10. OAuth code + PKCE; erro sem redirect
 
-**Decisão:** validar `redirect_uri` exacta; `state` obrigatório; scopes allowlisted; segredo só no body do token; erros em JSON.
+**Decisão:** validar `redirect_uri` exata; `state` obrigatório; scopes allowlisted; segredo só no body do token; erros em JSON.
 
 **Porquê:** open redirect + implicit flow são falhas clássicas em APIs “quase OAuth”.
 
-**Trade-off:** UX de authorize sem ecrã HTML de consentimento rico — o utilizador já está autenticado via Bearer. Para produto consumer, acrescentar UI de consentimento sem relaxar as validações.
+**Trade-off:** UX de authorize sem HTML — o utilizador já está autenticado via Bearer. Para produto consumer, acrescentar UI de consentimento sem relaxar as validações.
 
 ### 11. Admin só com role + sessão própria + IP allowlist
 
@@ -242,7 +242,7 @@ sequenceDiagram
 
 **Porquê:** defesa em profundidade se o processo for comprometido.
 
-**Trade-off:** debugging em produção é mais chato (sem shell privilegiado, sem gravar no rootfs). Aceitável: usa-se `/tmp` tmpfs e logs no stdout.
+**Trade-off:** debugging em produção é mais chato (sem shell privilegiado, sem gravar no rootfs). Aceitável: usar `/tmp` tmpfs e logs no stdout.
 
 ### 13. Observabilidade sem logar segredos
 
@@ -258,15 +258,15 @@ sequenceDiagram
 
 **Porquê:** controle que não tem teste some no próximo refactor.
 
-**Trade-off:** PRs pequenos pedem disciplina. Rollback por retag de imagem assume migrações expansivas — schema breaking precisa de plano à parte (`DEPLOYMENT.md`).
+**Trade-off:** Schema breaking precisa de plano à parte (`DEPLOYMENT.md`).
 
 ---
 
-## O que um sénior pergunta sob “muitos utilizadores”
+## Respondendo algumas perguntas:
 
-1. **CPU de auth:** `scrypt` forte protege senhas e limita logins/s por núcleo. Escale horizontalmente *só depois* de mover a sessão/rate-limit para store partilhado; senão cada réplica dilui as defesas.
-2. **Escrita SQLite:** refresh rotation e audit events são writes. Monitore latência de `/v1/auth/*` e tamanho do ficheiro; planeie Postgres antes do marketing scale.
-3. **DDoS L3/L4:** rate limit da app não basta. CDN/WAF/Caddy na frente, SYN cookies, e burstable capacity na borda.
+1. **CPU de auth:** `scrypt` forte protege senhas e limita logins/s por núcleo. Escala horizontalmente *só depois* de mover a sessão/rate-limit para store partilhado; senão cada réplica dilui as defesas.
+2. **Escrita SQLite:** refresh rotation e audit events são writes. Monitora latência de `/v1/auth/*` e tamanho do ficheiro; Postgres antes do marketing scale.
+3. **DDoS L3/L4:** rate limit do app não basta. CDN/WAF/Caddy na frente, SYN cookies, e burstable capacity na borda.
 4. **Hot key de rate limit:** um IP legítimo atrás de NAT grande pode bater no teto — métricas por rota + override operacional.
 5. **Fan-out de alertas:** jail em credential stuffing gera milhares de eventos; o sink deve deduplicar/agregar no lado do webhook (Slack rate limits).
 6. **RTO/RPO:** volume Docker de SQLite é single point of failure. Backup do ficheiro + ensaio de restore; ou motor gerido com PITR.
@@ -274,12 +274,12 @@ sequenceDiagram
 
 ## O que este projecto *não* pretende ser
 
-- Multi-região activo-activo
+- Multi-região ativo-ativo
 - Substituição de IdP completo (Keycloak, Cognito, Auth0)
 - Anti-DDoS de rede
 - Data warehouse / analytics em tempo real
 
-Ele pretende ser uma **referência auditável** de API REST endurecida: cada controlo OWASP mapeado em `SECURITY.md`, exercitado em `test/`, e justificado aqui.
+Ele pretende ser uma **referência auditável** de API REST segura: cada controle OWASP mapeado em `SECURITY.md`, exercitado em `test/`, e justificado aqui.
 
 ## Mapa rápido código → preocupação
 
