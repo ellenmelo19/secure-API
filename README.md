@@ -6,7 +6,7 @@ Stack: Node.js 22+, TypeScript, Fastify, SQLite (`node:sqlite`), `jose`, `scrypt
 
 **Arquitetura, decisões e trade-offs** (diagramas Mermaid, escala, etc): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Correr em local
+## Rodar local
 
 ```powershell
 npm install
@@ -53,7 +53,7 @@ Não existe `/users/242/orders`. O recurso é sempre o da sessão:
 
 ## OAuth
 
-Cliente confidencial, authorization code e PKCE S256. `response_type=token` é recusado. `redirect_uri` tem de ser igual a uma URL registada. `state` é obrigatório. O escopo por omissão é `orders:read`.
+Cliente confidencial, authorization code e PKCE S256. `response_type=token` é recusado. `redirect_uri` tem que ser igual a uma URL registada. `state` é obrigatório. O escopo por omissão é `orders:read`.
 
 Um admin (IP na `ADMIN_IP_ALLOWLIST`) cria o cliente em `POST /v1/admin/oauth-clients`. O `client_secret` aparece uma vez nessa resposta. O dono do recurso, com o access token da própria sessão, abre:
 
