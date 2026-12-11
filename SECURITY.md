@@ -1,7 +1,5 @@
 # Segurança
 
-Reporte uma vulnerabilidade em privado para o maintainer do repositório. Não abra issue pública com detalhe de exploração.
-
 Esta API implementa o [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) num serviço de pedidos (`/v1/me/orders`). A tabela diz onde cada controle mora. Os testes em `test/` quebram se o controle sumir.
 
 A lista original repetia os itens de acesso na secção Input. Input aqui é a secção de Input do cheat sheet: método, `Accept`, `Content-Type`, validação e segredo fora da URL.
