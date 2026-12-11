@@ -1,0 +1,4 @@
+# A revisão de código não aceita autoaprovação.
+# Troque YOUR_GITHUB_LOGIN pelo usuário que precisa aprovar o pull request
+# e ligue "Require review from Code Owners" na proteção do branch main.
+# * @YOUR_GITHUB_LOGIN

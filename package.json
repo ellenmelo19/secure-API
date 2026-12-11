@@ -1,0 +1,37 @@
+{
+  "name": "secure-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API de referência com os controles do OWASP REST Security Cheat Sheet.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "gen:secrets": "tsx scripts/gen-secrets.ts",
+    "audit": "npm audit --audit-level=high"
+  },
+  "dependencies": {
+    "fastify": "^5.6.1",
+    "jose": "^6.0.11",
+    "pino": "^9.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.16.0",
+    "@types/node": "^22.15.0",
+    "eslint": "^9.16.0",
+    "eslint-plugin-security": "^3.0.1",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^5.1.2"
+  }
+}
