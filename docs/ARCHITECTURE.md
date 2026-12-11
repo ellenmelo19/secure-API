@@ -88,21 +88,21 @@ sequenceDiagram
   participant DB as SQLite
 
   C->>A: POST /v1/auth/login
-  A->>DB: HMAC(email) + scrypt(password)
-  alt falhas >= 5 ou IP preso
+  A->>DB: HMAC email + scrypt password
+  alt conta ou IP preso
     A-->>C: 423 Locked + Retry-After
   else ok
-    A->>DB: grava refresh hash SHA-256 + família
+    A->>DB: grava refresh hash SHA-256 + familia
     A-->>C: access JWT 5m + refresh opaco 1h
   end
 
   C->>A: API call Bearer access
-  A->>A: jwtVerify alg=HS256 (servidor fixa alg)
-  A->>DB: jti revogado?
-  A-->>C: recurso em /v1/me/...
+  A->>A: jwtVerify HS256 fixo no servidor
+  A->>DB: jti revogado
+  A-->>C: recurso em /v1/me/orders
 
   C->>A: POST /v1/auth/refresh
-  A->>DB: rotaciona refresh; reuso revoga família
+  A->>DB: rotaciona refresh - reuso revoga familia
   A-->>C: novo par de tokens
 ```
 
@@ -118,9 +118,9 @@ sequenceDiagram
 
   App->>U: redireciona para authorize
   U->>A: GET /v1/oauth/authorize + state + PKCE S256
-  A->>A: valida redirect_uri exacta, scope, response_type=code
-  A-->>U: 302 só se sucesso (erro = JSON, sem open redirect)
-  U->>App: ?code&state
+  A->>A: valida redirect_uri, scope e response_type code
+  A-->>U: 302 so se sucesso - erro volta JSON
+  U->>App: devolve code e state
   App->>A: POST /v1/oauth/token + client_secret + code_verifier
   A-->>App: access token com scope + cid
 ```
