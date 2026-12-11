@@ -1,14 +1,16 @@
 # Arquitetura, decisões e trade-offs
 
-Este documento explica **o que o sistema faz**, **por que foi desenhado assim** e **onde ele deixa de escalar sem mudança**. O domínio (pedidos) é deliberadamente pequeno: a complexidade está nos controles de segurança, não no negócio.
+Este doc é o “por quê” do projeto. A ideia é você entender **o que o sistema faz**, **por que foi desenhado assim** e **onde ele começa a sofrer** se o tráfego explodir.
 
-## Visão em camadas
+O domínio (pedidos) é pequenininho de propósito. A complexidade está nos **controles de segurança**, não no negócio.
+
+## Visão geral (as camadas)
 
 ```mermaid
 flowchart TB
   subgraph clients [Clientes]
     Browser[SPA / browser]
-    Mobile[App móvel]
+    Mobile[App mobile]
     Partner[Cliente OAuth]
   end
 
@@ -20,10 +22,10 @@ flowchart TB
   subgraph runtime [Rede interna]
     API[Fastify secure-api]
     SQLite[(SQLite /data)]
-    Queue[TaskQueue in-process]
+    Queue[TaskQueue no processo]
   end
 
-  subgraph ops [Operação]
+  subgraph ops [Operacao]
     Logs[stdout JSON]
     Collector[Fluent Bit / CloudWatch / Filebeat]
     SIEM[SIEM / Kibana]
@@ -39,47 +41,47 @@ flowchart TB
   Mobile -.->|"PUT direto"| CDN
   API --> SQLite
   API --> Queue
-  API -->|"URL pré-assinada / metadados"| CDN
+  API -->|"URL / metadados"| CDN
   API --> Logs
   Logs --> Collector
   Collector --> SIEM
   API -->|"ALERT_WEBHOOK_URL"| Alerts
-  IDSNet -.->|"tráfego que nem chega ao Node"| Caddy
+  IDSNet -.->|"trafego que nem chega no Node"| Caddy
 ```
 
-Pontos importantes desse desenho:
+Três coisas pra gravar desse desenho:
 
-- A porta `3000` **não é publicada**. Só o Caddy fala com a internet; `TRUST_PROXY=true` só é seguro nesse arranjo.
-- Upload **não atravessa** o processo Node: a API valida metadados, devolve `202` + URL do CDN e agenda verificação assíncrona.
-- Logs são o contrato operacional. A API não embute Elasticsearch; ela emite JSON redigido e deixa o colector/SIEM fazer o resto.
+- A porta `3000` **não é publicada**. Só o Caddy fala com a internet. Por isso `TRUST_PROXY=true` só faz sentido nesse arranjo.
+- Upload **não atravessa** o Node: a API valida metadados, devolve `202` + URL do CDN e agenda uma checagem depois.
+- Log é contrato. A API não embute Elasticsearch; ela emite JSON limpo e deixa o coletor/SIEM fazer o resto.
 
-## Pipeline de um pedido HTTP
+## O que acontece quando chega um request
 
 ```mermaid
 flowchart LR
-  A[Pedido] --> B[Headers de segurança]
+  A[Request] --> B[Headers de seguranca]
   B --> C{HTTPS?}
-  C -->|não em prod| X1[403]
+  C -->|nao em prod| X1[403]
   C -->|ok| D{Basic Auth?}
   D -->|sim| X2[401]
-  D -->|não| E{Query sensível / sonda IDS?}
+  D -->|nao| E{Query sensivel / sonda?}
   E -->|sim| X3[400 + alerta]
-  E -->|não| F[Rate limit IP]
+  E -->|nao| F[Rate limit por IP]
   F -->|estourou| X4[429]
   F -->|ok| G{Accept JSON?}
-  G -->|não| X5[406]
-  G -->|ok| H{Rota no catálogo?}
-  H -->|método errado| X6[405 Allow]
-  H -->|auth necessária| I[JWT HS256 fixo no backend]
-  I -->|inválido / revogado| X7[401]
+  G -->|nao| X5[406]
+  G -->|ok| H{Rota no catalogo?}
+  H -->|metodo errado| X6[405 Allow]
+  H -->|precisa auth| I[JWT HS256 fixo no backend]
+  I -->|invalido / revogado| X7[401]
   I -->|ok| J[Handler + Zod]
-  H -->|pública| J
-  J --> K[Resposta tipada + códigos HTTP correctos]
+  H -->|publica| J
+  J --> K[Resposta tipada + status HTTP certo]
 ```
 
-O catálogo de rotas (`src/catalog.ts` + `createRegistrar`) é a fonte da verdade: cada endpoint declara se é `public`, `user` ou `admin`. Os testes em `test/access.test.ts` quebram se uma rota nova aparecer sem autenticação.
+O catálogo de rotas (`src/catalog.ts` + `createRegistrar`) é a fonte da verdade: cada endpoint diz se é `public`, `user` ou `admin`. Se alguém criar rota nova sem auth, o teste em `test/access.test.ts` costuma pegar.
 
-## Sessão: JWT curto + refresh opaco
+## Sessão: JWT curtinho + refresh opaco
 
 ```mermaid
 sequenceDiagram
@@ -106,13 +108,13 @@ sequenceDiagram
   A-->>C: novo par de tokens
 ```
 
-Por que não um único JWT longo? Porque **revogação** e **detecção de roubo** pedem estado no servidor. O access token continua sem estado e curto; o refresh é opaco, hasheado, rotacionado e rastreável por família.
+Por que não um JWT único e longão? Porque **revogar** e **detectar roubo** pedem estado no servidor. O access fica sem estado e curto; o refresh é opaco, hasheado, rotaciona e dá pra rastrear por família.
 
 ## OAuth (authorization code + PKCE)
 
 ```mermaid
 sequenceDiagram
-  participant U as Utilizador autenticado
+  participant U as Usuario autenticado
   participant A as API
   participant App as Cliente confidencial
 
@@ -125,173 +127,173 @@ sequenceDiagram
   A-->>App: access token com scope + cid
 ```
 
-`response_type=token` (implicit) é recusado de propósito: o token não deve viver no fragmento do browser.
+`response_type=token` (implicit) é bloqueado de propósito: token no fragmento do browser é dor de cabeça.
 
 ---
 
-## Decisões e trade-offs
+## Decisões e trade-offs (o coração do doc)
 
 ### 1. Domínio pequeno, superfície de segurança grande
 
-**Decisão:** pedidos em `/v1/me/orders`, auth, OAuth e upload — e só.
+**Decisão:** pedidos em `/v1/me/orders`, auth, OAuth e upload — e pronto.
 
-**Porquê:** um “marketplace completo” esconderia a intenção didática e operacional. Revisores e recrutadores conseguem auditar *cada* controle em poucas horas.
+**Por quê:** se a gente fizesse um “marketplace completo”, a intenção didática sumia. Revisora ou recrutador consegue auditar cada controle em poucas horas.
 
-**Trade-off:** não demonstra padrões de domínio ricos (CQRS, sagas, multi-tenant billing). Isso é consciente.
+**Trade-off:** não mostra CQRS, sagas, billing multi-tenant etc. Foi consciente.
 
 ### 2. Fastify + TypeScript + Zod
 
-**Decisão:** Fastify para hooks e parsers explícitos; Zod na borda do handler.
+**Decisão:** Fastify com hooks/parsers explícitos; Zod na borda do handler.
 
-**Porquê:** queremos **recusar XML/YAML antes de parsear** (anti-XXE), limitar body a 16 KiB, e falhar com 415/406/405 de forma uniforme. Frameworks “mágicos” com muitos parsers ligados por omissão trabalham contra esse objetivo.
+**Por quê:** a gente quer **recusar XML/YAML antes de parsear** (anti-XXE), limitar body a 16 KiB e falhar bonitinho com 415/406/405. Framework “mágico” com um monte de parser ligado por padrão trabalha *contra* isso.
 
-**Trade-off:** mais código de infraestrutura do que um CRUD gerado. Vale a pena porque a infraestrutura *é* o produto deste repositório.
+**Trade-off:** mais código de infra do que um CRUD gerado. Vale a pena, porque a infra **é** o produto deste repo.
 
 ### 3. SQLite embutido (`node:sqlite`)
 
-**Decisão:** um ficheiro em `/data`, schema `IF NOT EXISTS`, SQL parametrizado.
+**Decisão:** um arquivo em `/data`, schema com `IF NOT EXISTS`, SQL parametrizado.
 
-**Porquê:** zero ops de base para demo/lab, transações reais (refresh rotation, reuse detection), e deploy/rollback simples.
+**Por quê:** zero ops de banco pra lab/demo, transação de verdade (rotação de refresh, detecção de reuso) e deploy/rollback simples.
 
-**Trade-off sob carga:**
+**O que acontece sob carga:**
 
-| Cenário | O que acontece |
+| Cenário | O que rola |
 | --- | --- |
-| Muitos leitores | SQLite aguenta bem leituras concorrentes no mesmo processo |
-| Muitos writers (login, refresh, orders) | Um writer de cada vez → latência sobe, filas no event loop |
-| Várias réplicas da API | **Não funciona** sem partilhar o volume ou mudar de motor: cada pod teria DB diferente; rate limit e refresh deixam de ser globais |
-| Pico de registos/login | `scrypt` (N alto em produção) satura CPU antes do disco |
+| Muitos leitores | SQLite aguenta bem no mesmo processo |
+| Muitos writers (login, refresh, orders) | Um writer por vez → latência sobe |
+| Várias réplicas da API | **Não fecha** sem volume compartilhado ou outro banco: cada pod teria DB diferente |
+| Pico de registro/login | `scrypt` forte satura CPU antes do disco |
 
-Postgres (ou outro motor com pool) + rate limit em Redis + sticky ou store partilhado para refresh. O schema e os serviços (`session`, `oauth`) já isolam a persistência atrás de `AppDatabase`, o que reduz o custo da troca.
+**Caminho natural de evolução:** Postgres + rate limit no Redis + store compartilhado pro refresh. Os serviços já falam com a persistência via `AppDatabase`, então a troca não precisa reescrever o mundo.
 
 ### 4. Access JWT (HS256) + refresh opaco com rotação
 
-**Decisão:** payload mínimo (`sub`, `jti`, `iss`, `aud`, `iat`, `exp`; OAuth acrescenta `scope`/`cid`). Segredo ≥ 32 bytes. Algoritmo **fixado no `jwtVerify`**, nunca lido do header para escolher a via.
+**Decisão:** payload mínimo. Segredo ≥ 32 bytes. Algoritmo **fixado no `jwtVerify`** — a gente não deixa o header escolher.
 
-**Porquê:**
+**Por quê:**
 
-- TTL curto (5 min, teto 15 em prod) limita a janela se o token vazar.
-- Sem PII no JWT → menos dano se o token for logado por engano num proxy.
-- Refresh opaco permite invalidar e detectar reuso (token roubado apresentado em paralelo).
+- TTL curto (5 min, teto 15 em prod) reduz a janela se vazar
+- Sem dado pessoal no JWT → menos drama se algum proxy logar o token
+- Refresh opaco permite invalidar e pegar reuso (sinal clássico de token roubado)
 
-**Trade-off:** cada refresh é write na DB; clientes mal escritos que dão refresh em loop geram carga. Mitigação: rate limit específico em `/v1/auth/refresh` e `/v1/oauth/token`.
+**Trade-off:** cada refresh escreve no banco. Cliente que refresca em loop vira carga. Por isso tem rate limit específico nessas rotas.
 
-**Alternativa rejeitada:** só JWT longo sem refresh — simples, mas quase sem revogação útil até expirar.
+**Alternativa que a gente rejeitou:** só JWT longo, sem refresh. Simples… e quase sem revogação útil.
 
-### 5. Jail de login (conta + IP) e timing de password
+### 5. Jail de login (conta + IP)
 
-**Decisão:** 5 falhas → conta 15 min; teto separado por IP; verificação com hash dummy quando o e-mail não existe (anti user-enumeration por timing grosseiro).
+**Decisão:** 5 falhas → trava a conta 15 min; teto separado por IP; se o e-mail não existe, ainda assim a gente verifica contra um hash “dummy” (pra não entregar timing óbvio de “usuário existe / não existe”).
 
-**Porquê:** brute force de senha é barato; lock sozinho deixa o atacante rodar milhares de e-mails.
+**Por quê:** brute force de senha é barato. Travando só a conta, o atacante ainda roda milhares de e-mails.
 
-**Trade-off:** IP partilhado (NAT corporativo, CGNAT móvel) pode prender inocentes. Em produto real: CAPTCHA progressivo, allowlist, ou lock por fingerprint de dispositivo além do IP. Aqui o IP é honesto e auditável.
+**Trade-off:** IP compartilhado (empresa atrás de NAT, celular com CGNAT) pode prender gente inocente. Em produto real: CAPTCHA progressivo, allowlist, fingerprint de device. Aqui o IP é honesto e auditável.
 
-### 6. Cifrar PII em repouso; hashear senha (nunca cifrar para “guardar”)
+### 6. Cifrar PII no disco; hashear senha (nunca “cifrar senha pra guardar”)
 
 **Decisão:** e-mail/nome com AES-256-GCM; lookup por HMAC do e-mail; senha só `scrypt`.
 
-**Porquê:** cifra reversível em senha é anti-padrão. HMAC permite login sem índice em texto claro.
+**Por quê:** senha reversível é anti-padrão. HMAC deixa fazer login sem índice em texto claro.
 
-**Trade-off:** rotação de `LOOKUP_HMAC_KEY` / `DATA_ENCRYPTION_KEY` exige re-cifra offline. Documentado como custo de ter PII protegida no disco.
+**Trade-off:** rotacionar `LOOKUP_HMAC_KEY` / `DATA_ENCRYPTION_KEY` pede re-cifra offline. É o preço de ter PII protegida no disco.
 
-### 7. `/v1/me/...` e UUID, nunca `/users/242/orders`
+### 7. `/v1/me/...` e UUID — nunca `/users/242/orders`
 
-**Decisão:** o identificador do dono vem do token, não da URL.
+**Decisão:** o dono do recurso vem do token, não da URL.
 
-**Porquê:** IDs sequenciais + ID na URL convidam IDOR. UUID reduz enumeração de recursos.
+**Por quê:** ID sequencial na URL é convite pra IDOR. UUID reduz enumeração.
 
-**Trade-off:** URLs “admin vê pedido de outro user” precisam de rotas admin explícitas e autorizadas — e isso é bom: força decisão consciente de autorização.
+**Trade-off:** “admin vê pedido de outro user” precisa de rota admin explícita. Isso é bom: força decisão consciente de autorização.
 
-### 8. Rate limit in-memory por processo
+### 8. Rate limit na memória do processo
 
-**Decisão:** janela fixa em `Map` no processo (`RateLimiter`).
+**Decisão:** janela fixa num `Map` (`RateLimiter`).
 
-**Porquê:** suficiente para lab e para uma única instância atrás do Caddy; zero dependência.
+**Por quê:** basta pra lab e pra uma instância atrás do Caddy; zero dependência extra.
 
-**Trade-off sob muitas réplicas:** cada pod tem o seu contador → o limite efetivo multiplica-se por N. Sob um único processo com pico enorme, o `Map` cresce com IPs distintos (risco de memória se não houver eviction periódica — hoje as chaves vivem até o processo reiniciar ou a janela ser substituída no próximo `consume`).
+**Trade-off:** com várias réplicas, cada pod tem o próprio contador → o limite efetivo multiplica. E sob pico absurdo de IPs, o `Map` cresce.
 
-**Evolução:** Redis / Envoy / API gateway na borda. A borda continua a ser o lugar certo para absorver DDoS volumétrico; este limiter é **proteção de aplicação**, não anti-DDoS de rede.
+**Evolução:** Redis / Envoy / API gateway na borda. Lembra: este limiter é **proteção de aplicação**, não anti-DDoS de rede.
 
-### 9. Upload via CDN + fila pós-202
+### 9. Upload via CDN + fila depois do 202
 
-**Decisão:** a API não recebe o ficheiro; `TaskQueue` corre verificação depois da resposta.
+**Decisão:** a API não recebe o arquivo; `TaskQueue` checa depois da resposta.
 
-**Porquê:** ficheiros grandes no event loop = latência partilhada e superfície de malware no disco da API. Contentor `read_only` reforça isso.
+**Por quê:** arquivo grande no event loop = latência compartilhada + superfície de malware no disco. Container `read_only` reforça isso.
 
-**Trade-off:** a fila é in-process: se o processo morrer após o `202`, a verificação pode não correr. Em produção real: fila durável (SQS, Redis streams) e object storage com lifecycle.
+**Trade-off:** a fila é in-process. Se o processo morrer logo após o `202`, a checagem pode não rodar. Em produção de verdade: fila durável (SQS, Redis streams) e object storage com lifecycle.
 
 ### 10. OAuth code + PKCE; erro sem redirect
 
-**Decisão:** validar `redirect_uri` exata; `state` obrigatório; scopes allowlisted; segredo só no body do token; erros em JSON.
+**Decisão:** `redirect_uri` exata, `state` obrigatório, scopes na allowlist, segredo só no body, erro em JSON.
 
-**Porquê:** open redirect + implicit flow são falhas clássicas em APIs “quase OAuth”.
+**Por quê:** open redirect + implicit flow são clássicos de “API quase OAuth”.
 
-**Trade-off:** UX de authorize sem HTML — o utilizador já está autenticado via Bearer. Para produto consumer, acrescentar UI de consentimento sem relaxar as validações.
+**Trade-off:** authorize sem tela HTML rica de consentimento — o user já está autenticado via Bearer. Em produto consumer, dá pra adicionar UI sem afrouxar as validações.
 
-### 11. Admin só com role + sessão própria + IP allowlist
+### 11. Admin = role + sessão própria + IP na allowlist
 
 **Decisão:** lista vazia = ninguém; `X-Forwarded-For` só com `TRUST_PROXY`.
 
-**Porquê:** token OAuth de terceiro não deve administrar a plataforma; IP reduz roubo de sessão admin de redes arbitrárias.
+**Por quê:** token OAuth de terceiro não deveria administrar a plataforma. IP reduz admin logado de rede aleatória.
 
-**Trade-off:** admin em viagem precisa de VPN/bastion. Isso é feature, não bug, para superfície privilegiada.
+**Trade-off:** admin viajando precisa de VPN/bastion. Pra superfície privilegiada, isso é feature, não bug.
 
-### 12. Contentor endurecido e TLS na borda
+### 12. Container endurecido + TLS na borda
 
 **Decisão:** non-root, `read_only`, `cap_drop: ALL`, `no-new-privileges`, Caddy com TLS moderno e HSTS.
 
-**Porquê:** defesa em profundidade se o processo for comprometido.
+**Por quê:** defesa em profundidade se o processo for comprometido.
 
-**Trade-off:** debugging em produção é mais chato (sem shell privilegiado, sem gravar no rootfs). Aceitável: usar `/tmp` tmpfs e logs no stdout.
+**Trade-off:** debug em prod fica mais chato. Ok: `/tmp` em tmpfs e log no stdout.
 
-### 13. Observabilidade sem logar segredos
+### 13. Observabilidade sem logar segredo
 
-**Decisão:** `http_request` / `security` / `http_error` estruturados; `redactSensitive`; alertas por webhook em eventos de alto sinal (jail, reuse de refresh/code, sondas).
+**Decisão:** logs estruturados + `redactSensitive` + alerta só em evento de alto sinal (jail, reuso, sonda…).
 
-**Porquê:** log com token = incidente. Alertar em *todo* 401 gera fadiga.
+**Por quê:** log com token = incidente. Alertar em *todo* 401 = fadiga de alerta.
 
-**Trade-off:** `src/ids.ts` é sensor de aplicação, não IDS de rede. Documentado em `MONITORING.md`: Suricata/Wazuh na borda continuam necessários.
+**Trade-off:** `src/ids.ts` é sensor de app, não IDS de rede. Suricata/Wazuh na borda continuam fazendo falta (ver `MONITORING.md`).
 
-### 14. CI como parte do desenho
+### 14. CI faz parte do desenho
 
-**Decisão:** typecheck + eslint-security + testes de acesso/OAuth/JWT + `npm audit` + build de imagem; Dependabot; CODEOWNERS anti self-approval.
+**Decisão:** typecheck + eslint-security + testes de acesso/OAuth/JWT + `npm audit` + build de imagem; Dependabot; CODEOWNERS contra self-approval.
 
-**Porquê:** controle que não tem teste some no próximo refactor.
+**Por quê:** controle sem teste some no próximo refactor.
 
-**Trade-off:** Schema breaking precisa de plano à parte (`DEPLOYMENT.md`).
+**Trade-off:** schema breaking precisa de plano próprio (`DEPLOYMENT.md`).
 
 ---
 
-## Respondendo algumas perguntas:
+## Perguntas que alguém sênior faria sob “muito usuário”
 
-1. **CPU de auth:** `scrypt` forte protege senhas e limita logins/s por núcleo. Escala horizontalmente *só depois* de mover a sessão/rate-limit para store partilhado; senão cada réplica dilui as defesas.
-2. **Escrita SQLite:** refresh rotation e audit events são writes. Monitora latência de `/v1/auth/*` e tamanho do ficheiro; Postgres antes do marketing scale.
-3. **DDoS L3/L4:** rate limit do app não basta. CDN/WAF/Caddy na frente, SYN cookies, e burstable capacity na borda.
-4. **Hot key de rate limit:** um IP legítimo atrás de NAT grande pode bater no teto — métricas por rota + override operacional.
-5. **Fan-out de alertas:** jail em credential stuffing gera milhares de eventos; o sink deve deduplicar/agregar no lado do webhook (Slack rate limits).
-6. **RTO/RPO:** volume Docker de SQLite é single point of failure. Backup do ficheiro + ensaio de restore; ou motor gerido com PITR.
-7. **Segredo e rotação:** JWT secret trocado invalida access tokens imediatamente (ok, TTL curto); rotação de encryption keys precisa de dual-read.
+1. **CPU de auth:** `scrypt` forte protege senha e limita logins por núcleo. Só escala horizontal depois de mover sessão/rate-limit pra store compartilhado — senão cada réplica dilui a defesa.
+2. **Escrita no SQLite:** refresh e audit são write. Olha latência de `/v1/auth/*` e o tamanho do arquivo; planeja Postgres antes do marketing scale.
+3. **DDoS L3/L4:** rate limit do app **não** basta. Precisa de CDN/WAF/Caddy na frente.
+4. **NAT grande:** um IP “legítimo” compartilhado pode bater no teto. Métrica por rota + override operacional ajudam.
+5. **Tempestade de alerta:** credential stuffing gera milhares de jail; o lado do webhook precisa deduplicar/agregar.
+6. **Backup:** volume Docker do SQLite é ponto único de falha. Backup + restore ensaiado, ou banco gerenciado com PITR.
+7. **Rotação de segredo:** trocar JWT secret invalida access na hora (ok, TTL curto). Trocar chave de cifra pede dual-read.
 
-## O que este projecto *não* pretende ser
+## O que este projeto *não* tenta ser
 
 - Multi-região ativo-ativo
-- Substituição de IdP completo (Keycloak, Cognito, Auth0)
+- IdP completo (Keycloak, Cognito, Auth0)
 - Anti-DDoS de rede
 - Data warehouse / analytics em tempo real
 
-Ele pretende ser uma **referência auditável** de API REST segura: cada controle OWASP mapeado em `SECURITY.md`, exercitado em `test/`, e justificado aqui.
+A proposta é ser uma **referência auditável** de API REST endurecida: cada controle OWASP mapeado em `SECURITY.md`, exercitado em `test/`, e justificado aqui.
 
-## Mapa rápido código → preocupação
+## Mapa rápido: preocupação → código
 
 | Preocupação | Onde olhar |
 | --- | --- |
 | Pipeline HTTP e headers | `src/http/guards.ts` |
 | Catálogo / auth obrigatória | `src/http/registrar.ts`, `test/access.test.ts` |
 | JWT | `src/jwt.ts` |
-| Login, jail, refresh reuse | `src/services/session.ts` |
+| Login, jail, reuso de refresh | `src/services/session.ts` |
 | OAuth | `src/services/oauth.ts` |
 | Limites | `src/rate-limit.ts`, `src/config.ts` |
-| PII / password | `src/crypto.ts` |
+| PII / senha | `src/crypto.ts` |
 | Upload async | `src/routes/uploads.ts`, `src/queue.ts` |
 | Deploy / TLS | `docker-compose.yml`, `deploy/Caddyfile`, `docs/DEPLOYMENT.md` |
 | Logs / alertas | `src/monitor.ts`, `docs/MONITORING.md` |

@@ -1,17 +1,17 @@
-# Contribuir
+# Como contribuir
 
-Pull requests precisam de revisão de outra pessoa. A aprovação de quem abriu o PR não conta.
+Regra de ouro: **ninguém aprova o próprio PR**. Precisa de outra pessoa olhando.
 
-1. Abra o PR com o template preenchido.
-2. Espere o workflow `ci` ficar verde: tipos, lint, testes e `npm audit`.
-3. Peça review. Não aprove o próprio PR.
-4. Descreva como desfazer o deploy se a mudança quebrar produção. O procedimento está em `docs/DEPLOYMENT.md`.
+1. Abre o PR com o template preenchido.
+2. Espera o workflow `ci` ficar verde (tipos, lint, testes e `npm audit`).
+3. Pede review. Não aperta “approve” no teu próprio PR.
+4. Conta como desfazer o deploy se a mudança quebrar produção. O passo a passo está em `docs/DEPLOYMENT.md`.
 
-Quando o repositório existir no GitHub, proteja o branch `main`:
+No GitHub, protege o branch `main`:
 
 - exigir pull request antes do merge
-- exigir 1 aprovação
-- exigir que o CI passe
-- desligar "Allow force pushes"
+- exigir pelo menos 1 aprovação
+- exigir CI verde
+- desligar force push
 
 O arquivo `.github/CODEOWNERS` precisa do login de quem revisa. A linha está comentada de propósito até esse login existir.

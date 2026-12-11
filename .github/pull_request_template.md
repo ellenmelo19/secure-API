@@ -6,8 +6,8 @@
 
 - [ ] Nenhum segredo, token ou dado pessoal entrou no diff ou nos logs
 - [ ] Endpoints novos estão no catálogo (`public`, `user` ou `admin`)
-- [ ] O autor não vai aprovar o próprio pull request
+- [ ] Quem abriu o PR **não** vai aprovar o próprio PR
 
 ## Rollback
 
-Descreva como voltar para a versão anterior se este deploy falhar.
+Conta como voltar pra versão anterior se esse deploy der ruim.
