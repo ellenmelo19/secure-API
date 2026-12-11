@@ -1,0 +1,27 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Local certificate. In production, replace :443 with your hostname so Caddy
+# can obtain a public certificate. TLS 1.0 and 1.1 stay disabled.
+:443 {
+	tls internal {
+		protocols tls1.2 tls1.3
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'none'"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	reverse_proxy api:3000
+}
+
+:80 {
+	redir https://{host}{uri} permanent
+}
