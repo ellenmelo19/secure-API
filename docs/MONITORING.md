@@ -1,6 +1,6 @@
 # Monitoramento
 
-Cada processo escreve JSON no stdout com o campo `service: "secure-api"`. Um colector (Fluent Bit, agente do CloudWatch, Filebeat) junta isso num sítio só. Este repositório é um serviço; o formato é o contrato para os outros.
+Cada processo escreve JSON no stdout com o campo `service: "secure-api"`. Um colector (Fluent Bit, agente do CloudWatch, Filebeat) junta isso num lugar só. Este repositório é um serviço; o formato é o contrato para os outros.
 
 ## O que é registado
 
