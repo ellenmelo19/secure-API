@@ -104,4 +104,61 @@ A troca do code pelo token é `POST /v1/oauth/token`, com o segredo no **body** 
 - Logs, alertas e IDS: [docs/MONITORING.md](docs/MONITORING.md)
 - Como contribuir / revisar PR: [CONTRIBUTING.md](CONTRIBUTING.md)
 
-Quer um admin na primeira subida? Defina `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_PASSWORD` **juntos**. Não tem senha padrão escondida no código.
+## CHECKLIST ÚTIL:
+### Autenticação
+- [ ] Evitar `Basic Authentication`, usar padrões modernos (ex.: JWT, OAuth2)
+- [ ] Não reinventar a roda em mecanismos de autenticação
+- [ ] Usar limite de tentativas (`Max Retry`) e bloqueio temporário no login
+- [ ] Criptografar todos os dados sensíveis
+
+### JSON Web Tokens (JWT)
+- [ ] Usar um segredo (JWT Secret) forte para dificultar ataques de força bruta
+- [ ] Não extrair o algoritmo de assinatura diretamente do header; definir no backend
+- [ ] Manter o tempo de expiração (`TTL`, `RTTL`) o mais curto possível
+- [ ] Evitar armazenar dados sensíveis no payload do JWT
+- [ ] Manter o payload enxuto para reduzir o tamanho do token
+
+### Controle de Acesso e OAuth
+- [ ] Limitar requisições (*throttling* / *rate limiting*) para evitar DDoS e força bruta
+- [ ] Usar HTTPS no servidor com cifras seguras
+- [ ] Enviar o cabeçalho `HSTS` com SSL para evitar ataques de *SSL strip*
+- [ ] Evitar `response_type=token` e priorizar o fluxo de troca por código (*Authorization Code*)
+- [ ] Desativar a listagem de diretórios no servidor
+- [ ] Restringir APIs privadas apenas a IPs autorizados (*allowlist*)
+- [ ] Validar sempre a `redirect_uri` no lado do servidor
+- [ ] Usar o parâmetro `state` para prevenir ataques CSRF
+- [ ] Definir um escopo padrão e validar os escopos em cada aplicação
+
+### Entrada e Processamento
+- [ ] Verificar se todos os endpoints estão protegidos por autenticação
+- [ ] Evitar expor IDs pessoais do usuário nas URLs de recursos (ex.: `users/242/orders`)
+- [ ] Preferir o uso de `UUID` em vez de IDs auto-incrementais
+- [ ] Desabilitar o parsing de entidades externas ao processar XML para evitar ataques XXE
+- [ ] Desabilitar a expansão de entidades ao usar XML, YAML ou formatos similares
+- [ ] Usar uma CDN ou serviço isolado para upload de arquivos
+- [ ] Evitar bloqueios de HTTP ao lidar com grandes volumes de dados
+
+### Saída
+- [ ] Garantir que o modo de depuração (*debug*) esteja desativado em produção
+- [ ] Enviar o cabeçalho `X-Content-Type-Options: nosniff`
+- [ ] Enviar o cabeçalho `X-Frame-Options: deny`
+- [ ] Enviar o cabeçalho `Content-Security-Policy: default-src 'none'`
+- [ ] Remover cabeçalhos de identificação tecnológica (ex.: `x-powered-by`)
+- [ ] Forçar o `Content-Type` adequado nas respostas
+- [ ] Evitar retornar dados sensíveis (credenciais, tokens, etc.) nas respostas
+- [ ] Retornar os códigos de status HTTP corretos conforme cada operação
+
+### Monitoramento e CI/CD
+- [ ] Centralizar os logs de todos os serviços e componentes
+- [ ] Usar agentes para monitorar requisições, respostas e erros
+- [ ] Configurar alertas (Slack, E-mail, CloudWatch, Kibana, etc.)
+- [ ] Garantir que nenhum dado sensível seja gravado nos logs
+- [ ] Utilizar sistemas IDS e/ou IPS para monitoramento contínuo
+- [ ] Usar pilhas não executáveis (*non-executable stacks*) quando disponível
+- [ ] Auditar o design e a implementação com testes unitários e de integração
+- [ ] Adotar revisão de código (*code review*) e bloquear auto-aprovação
+- [ ] Executar análises contínuas de segurança no código (SAST/DAST)
+- [ ] Verificar vulnerabilidades conhecidas nas dependências do projeto
+- [ ] Estruturar um plano de *rollback* rápido para implantações
+
+OBS: Se vc Quer um admin na primeira subida, Defina `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_PASSWORD` **juntos**. Não tem senha padrão escondida no código.
